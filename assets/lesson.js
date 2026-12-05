@@ -8,6 +8,9 @@
  *   <button class="say" data-say="たかいです">▶</button>
  *   Dialog (dwa głosy na zmianę, kwestie rozdzielone „|”):
  *   <button class="say" data-dialog="A: 行きませんか。|B: いいですね。">▶</button>
+ *   Etykiety A／B: pierwsza osoba mówi pierwszym głosem (Kyoko), druga drugim (Otoya). Etykiety 男／女
+ *   wybierają głos według płci niezależnie od tego, kto zaczyna: 女 = Kyoko, 男 = Otoya (bez drugiego
+ *   głosu: Kyoko niżej). Gdy pytanie zależy od tego, kto mówi („co zrobi kobieta?”), używaj 男／女.
  *   Syntezator czyta kanę dosłownie, więc partykuły は／へ po kanie zamieniamy na わ／え, gdy stoją przed
  *   spacją, przecinkiem, kropką albo „…” (Speech.spoken). Po partykule zawsze stawiaj spację: じゅうじは　どう.
  *   Po kanji zostawiamy は (前は czyta dobrze, a 前わ czyta jako „zen”).
@@ -107,6 +110,7 @@
     voice: null,
     voiceB: null,
     pitchB: 1,
+    maleFirst: false,
     // Ocena jakości głosu: nazwy bywają zlokalizowane, voiceURI na macOS nie (com.apple.voice.premium.ja-JP.Kyoko).
     score(v) {
       const id = v.name + " " + v.voiceURI;
@@ -126,6 +130,9 @@
       const who = v => v.name.replace(/\s*\(.*$/, "");
       this.voiceB = vs.find(v => this.voice && who(v) !== who(this.voice)) || this.voice;
       this.pitchB = this.voiceB === this.voice ? 0.75 : 1;
+      // Czy pierwszy głos jest męski (Otoya, Hattori)? Wtedy 女 dostaje drugi głos.
+      const male = v => !!v && /Otoya|Hattori|Ichiro|Keita/i.test(v.name);
+      this.maleFirst = male(this.voice) && !male(this.voiceB) && this.voiceB !== this.voice;
     },
     // Tekst dla syntezatora: partykuły は／へ czytane jako わ／え.
     spoken(text) {
@@ -154,7 +161,9 @@
         const m = line.match(/^\s*([A-Za-zＡ-Ｚ一-龯ぁ-んァ-ン]+)\s*[:：]\s*(.*)$/);
         const who = m ? m[1] : String(speakers.length % 2);
         if (!speakers.includes(who)) speakers.push(who);
-        const b = speakers.indexOf(who) % 2 === 1;
+        // Etykieta 男／女 wybiera głos według płci, a nie według kolejności kwestii.
+        const sex = /^(男|男の人|おとこ|M)$/.test(who) ? "m" : /^(女|女の人|おんな|F)$/.test(who) ? "f" : null;
+        const b = sex ? (sex === "m") !== this.maleFirst : speakers.indexOf(who) % 2 === 1;
         speechSynthesis.speak(this.utter(m ? m[2] : line, b ? this.voiceB : this.voice, b ? this.pitchB : 1));
       });
     },
